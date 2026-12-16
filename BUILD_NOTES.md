@@ -97,6 +97,38 @@ Pause edge cases (Dec 16):
 - Overview, DevicesPage and DeviceDetailPage now say when a device is paused by its family member's pause (for example "Paused until … · Noa's pause").
 - Backend tests: 16 files / 151 tests pass.
 
+AdGuard client ID fix (Dec 16):
+
+- `backend/src/routes/index.ts`: `generateDnsIdentity` now makes `device-<hex>` (hyphen) instead of `device_<hex>`. AdGuard Home v1.0.2 checks the ClientID as a hostname label and rejects `_` with HTTP 400, so device create/assign could not register the client. New devices get a valid ID.
+- Existing local test device `Noa's iPad` was updated in the local Supabase `devices` row to `device-5835644adc` (`dns_identity` and `client_id`). No SQL migration: no other families exist yet.
+- `frontend/src/pages/dashboard/DevicesPage.tsx`: "Save Assignment" now sends `null` for empty person/room/profile selects. Before, empty strings failed the API UUID schema and the page showed "Failed to assign device".
+- AdGuard `$client=` rules: AdGuard Home matches `$client=` by client **name** or IP, not by ClientID. Rules are built with `$client=<client_id>`, so `backend/src/services/adguard/devices.ts` now sets the AdGuard client name to the client ID (`adguardClientName` returns the client ID). `backend/src/services/adguard/client.ts` update now renames an existing client to the new name. Verified live: with the client renamed to `device-5835644adc`, the pause rule `||*^$client=device-5835644adc` blocked `example.com` in AdGuard query log (`FilteredBlackList`). The local test client was renamed to `device-5835644adc`.
+- Backend tests: 16 files / 151 tests pass.
+
+One-file Supabase setup (Dec 16):
+
+- `docs/migrations/012_grants.sql` (new): grants schema usage and table/sequence/function privileges to `anon`, `authenticated` and `service_role`, plus default privileges for future tables. First live Supabase test showed `permission denied for table tenants` on REST and in rule sync, because the setup SQL had no GRANT statements. Run it after `011`. Not applied to a live Supabase project yet.
+- `docs/supabase_setup.sql` (new): all setup SQL in one file, in order: `schema.sql`, `rls.sql`, `seed.sql`, then migrations `001`, `004`–`012`. Copy all of it into one Supabase SQL Editor query and run it once on a new project.
+- `INSTALL.md` and `docs/migrations/README.md` now name this file as the fast path; the per-file steps stay as an alternative.
+- Not run on a live Supabase project. The file is a plain join of the existing SQL files (no psql commands inside).
+
+Deployment prep (Dec 16):
+
+- `backend/railway.toml`: build command is now `npm ci --include=dev && npm run build`, start command is `npm start`. The old start command ran the build on every boot and could fail when `NODE_ENV=production` skips dev dependencies.
+- Moved `frontend/netlify.toml` to the repo root (`netlify.toml`, base `frontend`) so Netlify reads it from the repo root.
+- Updated `docs/deployment.md`: one-file Supabase setup, auth redirect URLs, AdGuard Home on a VPS (DNS needs UDP/TCP 53; Railway does not expose it), production env values including DNS vars, and Netlify root config.
+- Added `docs/GO_LIVE_PLAN.md` with the remaining go-live steps and decisions.
+- Netlify CLI is logged in as `michael@bufordlcm.com`; no ShepherdDNS Netlify site exists yet. Nothing is deployed. Checks before commit: backend build + 151 tests passed, frontend build passed.
+
+Live pause test (Dec 16, local Supabase + AdGuard Home v1.0.2 on Windows):
+
+- Ran `docs/supabase_setup.sql` (with missing grants found and fixed by `012_grants.sql`), then device pause, resume, person pause, person-with-no-devices pause, late device assignment, delete while paused, and scheduler expiry.
+- Device pause on `Noa's iPad` added `||*^$client=device-5835644adc`. A DNS query for `example.com` as that client was blocked (`FilteredBlackList`) and resolved again after Resume. Resume removed the DB row and the rule.
+- Person pause on Noa blocked `Noa's iPad` with the same rule. Person pause on Misha (no devices) saved with no AdGuard rule. After assigning a new device `Misha's iPhone` (`device-912829bdf6`) while Misha was paused, the next sync added `||*^$client=device-912829bdf6` and a test query was blocked.
+- Deleting a device while its person was paused removed the device, its AdGuard client and its rule after Sync now; the person pause row stayed. A script using the backend modules confirmed a device pause row is removed with the device and that the scheduler removes an expired pause row and rule in 56 s without manual sync.
+- Live bugs found and fixed: missing table GRANTs (`012_grants.sql`); AdGuard Home v1.0.2 rejects `_` in a ClientID (new IDs use `device-<hex>`); Assign form sent empty strings instead of `null`; AdGuard `$client=` matches the client **name**, not the ClientID (client name is now the client ID and existing clients are renamed on update).
+- Not checked live: `until_morning` end time in a real timezone, browser UI text for person pauses (not viewed), and real device traffic over DoH/DoT. The `AI classification failed for cluster` log lines came from `.lan` test domains made by our `nslookup` checks; test clusters are deleted and AI works with the configured Groq key and model `openai/gpt-oss-120b` (live test: Roblox cluster classified as gaming, maturity 3, confidence 0.98).
+
 Daily time limits and insight upgrade (Dec 15):
 
 - `docs/migrations/008_time_limits.sql` (new): adds `time_limits` (target_type device/profile/person/whole_home, target_id, service_id or null for all entertainment, daily_minutes, days_of_week, enabled) and `device_usage_daily` (per device/service/day active minutes). Both tables have RLS; `time_limits` allows tenant CRUD, `device_usage_daily` allows tenant read only (server writes with service role). Fixed the tracking insert to use the real `description` column (was `name`).
@@ -173,7 +205,7 @@ Verified in the last session on a real Postgres 16:
 - `dns_queries` stores duplicate rows (no unique constraint).
 - `parent_review_queue` upsert with `onConflict: 'tenant_id,review_type,title'` fails (no unique constraint).
 
-NOT verified: live Supabase project, real AdGuard Home, OpenAI calls, browser UI.
+NOT verified: live Supabase project, real AdGuard Home, Groq calls, browser UI.
 
 Node v26: the engine check allows it (`>=22.0.0`). v26 was not tested here.
 
@@ -184,7 +216,7 @@ Node v26: the engine check allows it (`>=22.0.0`). v26 was not tested here.
 1. Dependencies are installed in this copy (`backend/node_modules`, `frontend/node_modules`). If you copy the archive instead, run `npm install` in both folders.
 2. Create a Supabase project and run these in the SQL editor, in order:
    `docs/schema.sql` → `docs/rls.sql` → `docs/seed.sql` → `docs/migrations/001_initial_schema.sql` → `docs/migrations/004_tenant_dns_config.sql` → `docs/migrations/005_dedupe_unique_keys.sql` → `docs/migrations/006_tenant_settings.sql` → `docs/migrations/007_reward_expiry.sql` → `docs/migrations/008_time_limits.sql` → `docs/migrations/009_time_limit_people.sql` → `docs/migrations/010_pending_review_queue_unique.sql` → `docs/migrations/011_internet_pauses.sql`
-3. Copy `backend/.env.example` to `backend/.env` and fill in: Supabase URL + anon key + service role key, AdGuard URL/username/password, OpenAI key, and `DNS_BASE_DOMAIN`, `PRIMARY_DNS`, `SECONDARY_DNS`.
+3. Copy `backend/.env.example` to `backend/.env` and fill in: Supabase URL + anon key + service role key, AdGuard URL/username/password, Groq key (`GROQ_API_KEY`), and `DNS_BASE_DOMAIN`, `PRIMARY_DNS`, `SECONDARY_DNS`.
 4. Copy `frontend/.env.example` to `frontend/.env` and fill in `VITE_API_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
 5. Start AdGuard Home (Docker: `infra/docker-compose.yml`) and finish its first-run wizard on http://localhost:3001.
 6. Start: `cd backend && npm run dev` and `cd frontend && npm run dev`. Or run `./setup.sh` (Git Bash) which does steps 1–5.

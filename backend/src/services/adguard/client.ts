@@ -115,10 +115,10 @@ export class AdGuardClient {
     const exists = existing.find(c => c.ids.some(id => client.ids.includes(id)));
 
     if (exists) {
-      // Keep the existing name: AdGuard matches the client by `name`.
+      // `name` is the current client name; `data.name` can rename the client.
       await this.http.post('/control/clients/update', {
         name: exists.name,
-        data: { ...client, name: exists.name },
+        data: { ...client },
       });
     } else {
       await this.http.post('/control/clients/add', client);

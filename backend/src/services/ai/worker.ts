@@ -1,5 +1,6 @@
 import { getAdminClient } from '../../lib/supabase.js';
-import { getAiClassificationService } from './classifier.js';
+import { getAiClassificationService, type AiClassificationService } from './classifier.js';
+import type { AiServiceClassification } from '../../types/index.js';
 import { logger } from '../../lib/logger.js';
 import { classifyConfidence } from '../../lib/ai-validation.js';
 import { enqueuePendingReviewItem } from '../../lib/review-queue.js';
@@ -10,6 +11,11 @@ const REVIEW_QUEUE_THRESHOLD = parseFloat(process.env.AI_REVIEW_QUEUE_CONFIDENCE
 const AUTO_BLOCK_HIGH_RISK = process.env.AI_AUTO_BLOCK_HIGH_RISK === 'true';
 
 const HIGH_RISK_CATEGORIES = ['adult', 'malware', 'phishing', 'gambling', 'vpn', 'proxy', 'anonymizer'];
+
+// 429 handling: wait for Retry-After and retry, up to a limit.
+const RATE_LIMIT_MAX_RETRIES = parseInt(process.env.AI_RATE_LIMIT_MAX_RETRIES ?? '2');
+const RATE_LIMIT_MAX_WAIT_MS = parseInt(process.env.AI_RATE_LIMIT_MAX_WAIT_MS ?? '60000');
+const RATE_LIMIT_DEFAULT_WAIT_MS = parseInt(process.env.AI_RATE_LIMIT_DEFAULT_WAIT_MS ?? '10000');
 
 /**
  * AiWorker
@@ -47,7 +53,7 @@ export class AiWorker {
       .select('*')
       .eq('tenant_id', tenantId)
       .eq('status', 'pending')
-      .limit(20); // Process in small batches to control OpenAI costs
+      .limit(20); // Process in small batches to control AI costs
 
     if (!clusters?.length) return { processed: 0, auto_labeled: 0, queued: 0 };
 
@@ -55,14 +61,29 @@ export class AiWorker {
     let queued = 0;
 
     for (const cluster of clusters) {
+      logger.debug({ cluster_id: cluster.id, root: cluster.root_domain }, 'AI classifying cluster');
+
+      let classification: AiServiceClassification;
       try {
-        logger.debug({ cluster_id: cluster.id, root: cluster.root_domain }, 'AI classifying cluster');
+        classification = await classifyWithRateLimitRetry(
+          ai,
+          { domains: cluster.domains, root_domain: cluster.root_domain },
+          cluster.id
+        );
+      } catch (err) {
+        if (isRateLimitError(err)) {
+          // Still rate limited, or the wait is too long (e.g. daily limit).
+          // Leave this and the remaining clusters pending for the next run.
+          logger.warn({ cluster_id: cluster.id }, 'AI rate limit still active; leaving remaining clusters pending');
+          break;
+        }
+        logger.error({ err, cluster_id: cluster.id }, 'AI classification failed for cluster');
+        // Mark as ignored so we don't retry endlessly
+        await db.from('domain_clusters').update({ status: 'ignored' }).eq('id', cluster.id);
+        continue;
+      }
 
-        const classification = await ai.classifyDomainCluster({
-          domains: cluster.domains,
-          root_domain: cluster.root_domain,
-        });
-
+      try {
         // Save the AI suggestion
         const { data: suggestion } = await db
           .from('ai_domain_suggestions')
@@ -147,6 +168,76 @@ export class AiWorker {
     }
 
     return { processed: clusters.length, auto_labeled: autoLabeled, queued };
+  }
+}
+
+// ── Rate limit helpers ─────────────────────────────────────────
+
+function isRateLimitError(err: any): boolean {
+  return err?.status === 429 || err?.response?.status === 429 || err?.code === 'rate_limit_exceeded';
+}
+
+function getHeader(headers: any, name: string): string | null {
+  if (!headers) return null;
+  if (typeof headers.get === 'function') return headers.get(name);
+  const key = Object.keys(headers).find(k => k.toLowerCase() === name);
+  return key ? String(headers[key]) : null;
+}
+
+function parseRetryAfter(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  const seconds = Number(trimmed);
+  if (Number.isFinite(seconds)) return Math.max(0, Math.ceil(seconds * 1000));
+
+  const date = Date.parse(trimmed);
+  if (!Number.isNaN(date)) return Math.max(0, date - Date.now());
+
+  // Groq can send durations like "2m59.5s"
+  const match = trimmed.match(/^(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m)?(?:(\d+(?:\.\d+)?)s)?$/i);
+  if (match && (match[1] || match[2] || match[3])) {
+    const h = parseFloat(match[1] ?? '0');
+    const m = parseFloat(match[2] ?? '0');
+    const s = parseFloat(match[3] ?? '0');
+    return Math.ceil(((h * 60 + m) * 60 + s) * 1000);
+  }
+  return null;
+}
+
+function getRetryWaitMs(err: any, attempt: number): number {
+  const header = getHeader(err?.headers ?? err?.response?.headers, 'retry-after');
+  if (header) {
+    const parsed = parseRetryAfter(header);
+    if (parsed !== null) return parsed;
+  }
+  return RATE_LIMIT_DEFAULT_WAIT_MS * Math.pow(2, attempt);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function classifyWithRateLimitRetry(
+  ai: AiClassificationService,
+  params: { domains: string[]; root_domain: string },
+  clusterId: string
+): Promise<AiServiceClassification> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await ai.classifyDomainCluster(params);
+    } catch (err) {
+      if (!isRateLimitError(err) || attempt >= RATE_LIMIT_MAX_RETRIES) throw err;
+
+      const waitMs = getRetryWaitMs(err, attempt);
+      if (waitMs > RATE_LIMIT_MAX_WAIT_MS) throw err;
+
+      logger.warn(
+        { cluster_id: clusterId, attempt: attempt + 1, wait_ms: waitMs },
+        'AI rate limited (429); waiting before retry'
+      );
+      await sleep(waitMs);
+    }
   }
 }
 

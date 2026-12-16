@@ -7,7 +7,9 @@ They must be run in order. Each migration is idempotent (safe to re-run).
 
 ## Running migrations
 
-In the Supabase SQL Editor, run these AFTER `docs/schema.sql`, `docs/rls.sql` and `docs/seed.sql`, in order:
+For a new Supabase project, you can run `docs/supabase_setup.sql` once. It contains `docs/schema.sql`, `docs/rls.sql`, `docs/seed.sql` and migrations `001`–`012` in order.
+
+Or run each file below in the Supabase SQL Editor, AFTER `docs/schema.sql`, `docs/rls.sql` and `docs/seed.sql`, in order:
 1. `001_initial_schema.sql` — creates `schema_migrations` and marks 001–003 applied
 2. `004_tenant_dns_config.sql` — per-tenant DNS config and log retention columns
 3. `005_dedupe_unique_keys.sql` — unique keys for `dns_queries` and `parent_review_queue` (removes existing duplicates first)
@@ -17,6 +19,7 @@ In the Supabase SQL Editor, run these AFTER `docs/schema.sql`, `docs/rls.sql` an
 7. `009_time_limit_people.sql` — family-member target type for shared daily limits
 8. `010_pending_review_queue_unique.sql` — pending-only review queue unique key so resolved titles can be suggested again
 9. `011_internet_pauses.sql` — temporary internet pauses for a device or family member with RLS
+10. `012_grants.sql` — table privileges for the Supabase API roles (`anon`, `authenticated`, `service_role`)
 
 Future migrations follow as `012_...`, `013_...`, etc.
 

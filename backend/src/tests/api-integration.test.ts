@@ -90,7 +90,8 @@ async function buildTestServer(): Promise<FastifyInstance> {
   process.env.ADGUARD_URL            = 'http://localhost:3001';
   process.env.ADGUARD_USERNAME       = 'admin';
   process.env.ADGUARD_PASSWORD       = 'test';
-  process.env.OPENAI_API_KEY         = 'sk-test';
+  process.env.GROQ_API_KEY           = 'test-groq-key';
+  process.env.GROQ_BASE_URL          = 'https://api.groq.com/openai/v1';
 
   const app = Fastify({ logger: false });
 

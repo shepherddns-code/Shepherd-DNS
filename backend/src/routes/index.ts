@@ -11,7 +11,8 @@ export { tenantRoutes } from './tenant.js';
 import { randomBytes } from 'crypto';
 
 function generateDnsIdentity(): string {
-  return 'device_' + randomBytes(5).toString('hex');
+  // AdGuard Home checks the ClientID as a hostname label, so use a hyphen (not '_').
+  return 'device-' + randomBytes(5).toString('hex');
 }
 
 // ── PEOPLE ────────────────────────────────────────────────────

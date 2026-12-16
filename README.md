@@ -49,7 +49,7 @@ parental controls as an additional layer.
 | Database | Supabase Postgres + Row Level Security |
 | Auth | Supabase Auth (email + password reset + email verify) |
 | DNS Engine | AdGuard Home (Docker) |
-| AI | OpenAI GPT-4o-mini |
+| AI | Groq (OpenAI-compatible) — `openai/gpt-oss-120b` |
 | Tests | Vitest — 79 tests, 6 test files |
 
 ## Cost to run
@@ -60,7 +60,7 @@ parental controls as an additional layer.
 | Frontend | Netlify free tier | $0 |
 | Database + Auth | Supabase free tier | $0 |
 | DNS Engine | Railway service or $6 VPS | $0–$6 |
-| AI (OpenAI) | Pay per use | ~$0–$1 |
+| AI (Groq free plan) | Groq free tier | $0 |
 
 **Total: $0/month** to start. Upgrade when you have paying families.
 
@@ -96,7 +96,7 @@ shepherddns/
 │   │   ├── index.ts              Server entry point
 │   │   ├── routes/               API endpoints (auth, tenant, devices, rules…)
 │   │   ├── services/adguard/     AdGuard client, log ingestion, rule sync, health
-│   │   ├── services/ai/          OpenAI classifier + background worker
+│   │   ├── services/ai/          Groq classifier + background worker
 │   │   ├── services/rules/       Recommendation engine
 │   │   ├── services/scheduler/   Cron jobs (30s log pull, 5m AI, 5m sync)
 │   │   ├── middleware/auth.ts    JWT + tenant isolation

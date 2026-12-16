@@ -11,9 +11,12 @@ export function deviceClientId(device: { dns_identity: string; client_id?: strin
   return device.client_id || device.dns_identity;
 }
 
-/** Unique AdGuard client name for a device (device names repeat across families). */
-export function adguardClientName(device: { name: string; dns_identity: string }): string {
-  return `${device.name} (${device.dns_identity})`;
+/**
+ * AdGuard client name for a device. AdGuard Home matches the `$client=` rule
+ * modifier by client name (not ClientID), so the name is the device client ID.
+ */
+export function adguardClientName(device: { dns_identity: string; client_id?: string | null }): string {
+  return deviceClientId(device);
 }
 
 /**

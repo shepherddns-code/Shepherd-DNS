@@ -6,7 +6,7 @@ import { validateClassification, validateDeviceDetection } from '../../lib/ai-va
 /**
  * AiClassificationService
  *
- * Uses OpenAI to:
+ * Uses the Groq API (OpenAI-compatible) to:
  *   1. Classify unknown domain clusters into known services
  *   2. Detect device types from DNS fingerprints
  *   3. Generate age-aware policy recommendations
@@ -19,8 +19,11 @@ export class AiClassificationService {
   private model: string;
 
   constructor() {
-    this.client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-    this.model = process.env.OPENAI_MODEL ?? 'gpt-4o-mini';
+    const apiKey = process.env.GROQ_API_KEY;
+    const baseURL = process.env.GROQ_BASE_URL ?? 'https://api.groq.com/openai/v1';
+    if (!apiKey) throw new Error('GROQ_API_KEY is not set');
+    this.client = new OpenAI({ apiKey, baseURL });
+    this.model = process.env.GROQ_MODEL ?? 'openai/gpt-oss-120b';
   }
 
   // ── Service Classification ─────────────────────────────────
@@ -35,7 +38,6 @@ export class AiClassificationService {
     const response = await this.client.chat.completions.create({
       model: this.model,
       temperature: 0.1,
-      response_format: { type: 'json_object' },
       messages: [
         {
           role: 'system',
@@ -49,9 +51,9 @@ export class AiClassificationService {
     });
 
     const raw = response.choices[0]?.message?.content;
-    if (!raw) throw new Error('OpenAI returned empty response');
+    if (!raw) throw new Error('AI provider returned empty response');
 
-    const parsed = JSON.parse(raw);
+    const parsed = parseJsonResponse(raw);
     return validateClassification(parsed);
   }
 
@@ -64,7 +66,6 @@ export class AiClassificationService {
     const response = await this.client.chat.completions.create({
       model: this.model,
       temperature: 0.1,
-      response_format: { type: 'json_object' },
       messages: [
         {
           role: 'system',
@@ -78,9 +79,9 @@ export class AiClassificationService {
     });
 
     const raw = response.choices[0]?.message?.content;
-    if (!raw) throw new Error('OpenAI returned empty response');
+    if (!raw) throw new Error('AI provider returned empty response');
 
-    const parsed = JSON.parse(raw);
+    const parsed = parseJsonResponse(raw);
     return validateDeviceDetection(parsed);
   }
 
@@ -96,7 +97,6 @@ export class AiClassificationService {
     const response = await this.client.chat.completions.create({
       model: this.model,
       temperature: 0.2,
-      response_format: { type: 'json_object' },
       messages: [
         {
           role: 'system',
@@ -110,10 +110,37 @@ export class AiClassificationService {
     });
 
     const raw = response.choices[0]?.message?.content;
-    if (!raw) throw new Error('OpenAI returned empty response');
+    if (!raw) throw new Error('AI provider returned empty response');
 
-    const parsed = JSON.parse(raw);
+    const parsed = parseJsonResponse(raw);
     return parsed.recommendations ?? [];
+  }
+}
+
+// ── JSON parsing ───────────────────────────────────────────────
+
+/**
+ * Parse JSON from a model reply. Models may wrap JSON in markdown code
+ * fences or add text around it, so strip fences and fall back to the
+ * first complete JSON object or array before giving up.
+ */
+function parseJsonResponse(raw: string): any {
+  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const text = (fenced ? fenced[1] : raw).trim();
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    const start = text.search(/[{[]/);
+    if (start !== -1) {
+      const open = text[start];
+      const close = open === '{' ? '}' : ']';
+      const end = text.lastIndexOf(close);
+      if (end > start) {
+        return JSON.parse(text.slice(start, end + 1));
+      }
+    }
+    throw new Error('AI provider returned invalid JSON');
   }
 }
 

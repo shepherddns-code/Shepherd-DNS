@@ -36,7 +36,7 @@ Create accounts at:
 | Service | Why it's needed | Link |
 |---|---|---|
 | **Supabase** (free) | Database + authentication | https://supabase.com |
-| **OpenAI** | AI service classification | https://platform.openai.com |
+| **Groq** (free) | AI service classification | https://console.groq.com |
 | **GitHub** | Code hosting + CI/CD | https://github.com |
 
 **Verify Node.js is installed:**
@@ -138,7 +138,10 @@ VITE_SUPABASE_ANON_KEY=eyJhbGci...
 #### Run the database setup SQL
 
 In the Supabase dashboard, click **SQL Editor** in the left sidebar.
-Run each file below in a separate query, in this exact order:
+
+**Fast way:** open `docs/supabase_setup.sql`, copy all of it, paste it into one query, and click **Run**. That file has steps 1–13 below in the correct order. It is for a new project.
+
+Or run each file below in a separate query, in this exact order:
 
 | Step | File | What it does |
 |---|---|---|
@@ -154,6 +157,7 @@ Run each file below in a separate query, in this exact order:
 | 10 | `docs/migrations/009_time_limit_people.sql` | Adds family-member targets for shared daily limits |
 | 11 | `docs/migrations/010_pending_review_queue_unique.sql` | Makes the review queue title key apply to pending items only |
 | 12 | `docs/migrations/011_internet_pauses.sql` | Adds temporary internet pauses for a device or family member |
+| 13 | `docs/migrations/012_grants.sql` | Grants table access to the Supabase API roles (fixes "permission denied for table") |
 
 For each file: click **New query**, paste the entire file contents, click **Run**.
 You should see "Success" after each one.
@@ -174,20 +178,21 @@ You should see "Success" after each one.
 
 ---
 
-### 1.5 Add your OpenAI API key
+### 1.5 Add your Groq API key
 
-1. Go to https://platform.openai.com/api-keys
-2. Click **Create new secret key**, name it `shepherddns-dev`
-3. Copy the key (it starts with `sk-`)
+1. Go to https://console.groq.com and sign in, or create a free account. The free plan needs no card.
+2. Open **API Keys** at https://console.groq.com/keys
+3. Click **Create API Key**, name it `shepherddns-dev`, and copy the key (it starts with `gsk_`)
 4. In `backend/.env`:
    ```
-   OPENAI_API_KEY=sk-your-key-here
-   OPENAI_MODEL=gpt-4o-mini
+   GROQ_API_KEY=gsk-your-key-here
+   GROQ_BASE_URL=https://api.groq.com/openai/v1
    ```
 
-> **Cost estimate:** With `gpt-4o-mini`, classifying 1,000 unknown domain
-> clusters costs roughly $0.10. AI only runs on domains it can't match to the
-> 40+ pre-seeded services. For a typical family: under $1/month.
+> **Free plan:** The default model is `openai/gpt-oss-120b` (set `GROQ_MODEL` to change it).
+> The Groq free plan allows 30 requests per minute, 1,000 requests per day, and
+> 200,000 tokens per day for this model. AI only runs on domains it can't match to the
+> 40+ pre-seeded services. The AI worker waits and retries when it gets a 429 rate-limit error.
 
 ---
 
@@ -227,8 +232,8 @@ ADGUARD_URL=http://localhost:3001
 ADGUARD_USERNAME=admin
 ADGUARD_PASSWORD=your-adguard-password
 
-OPENAI_API_KEY=sk-proj-...
-OPENAI_MODEL=gpt-4o-mini
+GROQ_API_KEY=gsk-...
+GROQ_BASE_URL=https://api.groq.com/openai/v1
 
 JWT_SECRET=a1b2c3d4e5f6...32-hex-chars...
 
@@ -372,8 +377,8 @@ SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 ADGUARD_URL=https://your-adguard.up.railway.app
 ADGUARD_USERNAME=your-adguard-username
 ADGUARD_PASSWORD=your-adguard-password
-OPENAI_API_KEY=sk-your-key
-OPENAI_MODEL=gpt-4o-mini
+GROQ_API_KEY=gsk-your-key
+GROQ_BASE_URL=https://api.groq.com/openai/v1
 JWT_SECRET=your-32-char-secret
 CORS_ORIGINS=https://your-app.netlify.app
 AI_AUTO_BLOCK_HIGH_RISK=true

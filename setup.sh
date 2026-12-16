@@ -53,7 +53,7 @@ cd backend
 if [ ! -f .env ]; then
   cp .env.example .env
   echo -e "${GREEN}✓ Created backend/.env from .env.example${NC}"
-  echo -e "${YELLOW}  → Open backend/.env and fill in your Supabase and OpenAI keys${NC}"
+  echo -e "${YELLOW}  → Open backend/.env and fill in your Supabase and Groq keys${NC}"
 else
   echo -e "${GREEN}✓ backend/.env already exists${NC}"
 fi

@@ -41,8 +41,9 @@ describe('device → AdGuard client', () => {
     expect(upsertClientMock).toHaveBeenCalledTimes(1);
     const record = upsertClientMock.mock.calls[0][0];
     expect(record.ids).toEqual(['device_abc123']);
-    expect(record.name).toBe(adguardClientName({ name: 'Noa iPad', dns_identity: 'device_abc123' }));
-    expect(record.name).toBe('Noa iPad (device_abc123)');
+    // The client name is the client ID so AdGuard `$client=` rules match it.
+    expect(record.name).toBe(adguardClientName({ dns_identity: 'device_abc123' }));
+    expect(record.name).toBe('device_abc123');
     expect(record.filtering_enabled).toBe(true);
   });
 

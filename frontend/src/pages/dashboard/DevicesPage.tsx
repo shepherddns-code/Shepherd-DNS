@@ -38,7 +38,13 @@ export function DevicesPage() {
 
   async function handleAssign() {
     if (!assignTarget) return;
-    await assignDevice.mutateAsync({ id: assignTarget.id, ...(assignForm as object) } as any);
+    // Empty selects mean "none"; send null so the API validation accepts it.
+    const payload = {
+      person_id: assignForm.person_id || null,
+      room_id: assignForm.room_id || null,
+      profile_id: assignForm.profile_id || null,
+    };
+    await assignDevice.mutateAsync({ id: assignTarget.id, ...payload });
     setAssignTarget(null);
   }
 

@@ -7,7 +7,7 @@
 | Backend API | Railway | Free tier |
 | Frontend | Netlify | Free tier |
 | Database + Auth | Supabase | Free tier |
-| AdGuard Home | Railway (separate service) or local VPS | Free |
+| AdGuard Home | VPS with a public IP (recommended) | Free–low cost |
 
 ---
 
@@ -15,19 +15,17 @@
 
 1. Go to https://supabase.com and create a new project.
 
-2. In the Supabase Dashboard → SQL Editor, run these files in order:
-   - `docs/schema.sql`
-   - `docs/rls.sql`
-   - `docs/seed.sql`
+2. In the Supabase Dashboard → SQL Editor, open `docs/supabase_setup.sql` and run it. This one file contains the schema, RLS policies, seed data, migrations 001–012 and the table grants. On a database that already has the older schema, run only `docs/migrations/012_grants.sql`.
 
 3. Go to Project Settings → API and copy:
    - **Project URL** → `SUPABASE_URL`
    - **anon public key** → `SUPABASE_ANON_KEY`
    - **service_role key** → `SUPABASE_SERVICE_ROLE_KEY` (keep secret!)
 
-4. In Authentication → Settings:
-   - Enable email/password sign-in
-   - Set your Site URL to your frontend domain (e.g. `https://your-app.netlify.app`)
+4. In Authentication → URL Configuration:
+   - Set Site URL to your frontend URL (e.g. `https://shepherddns.netlify.app`)
+   - Add `https://shepherddns.netlify.app/**` (and `http://localhost:5174/**` for local tests) to Redirect URLs
+   - In Authentication → Providers, enable Email
 
 ---
 
@@ -41,33 +39,27 @@ docker-compose up -d
 # Set username and password → add to backend/.env
 ```
 
-### Option B: Railway (production)
+### Option B: VPS (recommended for production)
 
-1. In Railway, create a new service from Docker image: `adguard/adguardhome`
-2. Set environment variable: `AGH_ARGS=--no-check-update`
-3. Expose ports: 3000 (web UI), 53 (DNS — TCP+UDP)
-4. Complete the AdGuard setup wizard at your Railway domain
-5. Note your AdGuard URL, username, and password
+AdGuard Home must answer DNS queries on port 53 (UDP and TCP), or serve DNS-over-HTTPS/TLS. Railway and most web app hosts do not expose UDP port 53, so use a small VPS with a public IP.
 
-### Option C: VPS (most control)
-```bash
-# On your VPS (Ubuntu 22.04)
-apt update && apt install docker.io docker-compose -y
-mkdir -p /opt/shepherddns
-cd /opt/shepherddns
-# Copy infra/docker-compose.yml here
-docker-compose up -d adguard
-```
+1. Create an Ubuntu VPS with a public IPv4 address.
+2. Install Docker and run AdGuard Home (use `infra/docker-compose.yml`, or the AdGuard Home installer).
+3. Open these ports in the VPS firewall: 53/udp and 53/tcp for DNS, 80/tcp and 443/tcp for HTTPS (DoH and the backend API), and 853/tcp if you want DoT.
+4. Keep the AdGuard admin port 3000 off the public internet. Run the backend on the same VPS (or a private network) and set `ADGUARD_URL=http://127.0.0.1:3000`.
+5. Set a strong AdGuard password. Do not reuse the local test password.
 
 **Important:** After AdGuard setup, go to Settings → Filters and enable safe browsing. Enable safe search under Settings → DNS Blocklists.
 
 ---
 
-## Step 3: Backend on Railway
+## Step 3: Backend (Railway or the same VPS)
+
+Railway works only if the backend can reach `ADGUARD_URL` over the internet. The simple setup is to run the backend on the same VPS as AdGuard Home with Docker (`backend/Dockerfile`), so `ADGUARD_URL=http://127.0.0.1:3000` stays private.
 
 1. Push your code to GitHub.
 
-2. Go to https://railway.app → New Project → Deploy from GitHub Repo → select your repo → `backend/` directory.
+2. For Railway: go to https://railway.app → New Project → Deploy from GitHub Repo → select your repo → set the root directory to `backend/` (Railway reads `backend/railway.toml`). For a VPS: build and run `backend/Dockerfile`.
 
 3. Add these environment variables in Railway dashboard:
 ```
@@ -80,13 +72,19 @@ SUPABASE_SERVICE_ROLE_KEY=<from step 1>
 ADGUARD_URL=<your adguard URL>
 ADGUARD_USERNAME=<your adguard username>
 ADGUARD_PASSWORD=<your adguard password>
-OPENAI_API_KEY=sk-your-key-here
-OPENAI_MODEL=gpt-4o-mini
+GROQ_API_KEY=<your Groq key>
+GROQ_BASE_URL=https://api.groq.com/openai/v1
+GROQ_MODEL=openai/gpt-oss-120b
 JWT_SECRET=<generate: openssl rand -hex 32>
-CORS_ORIGINS=https://your-app.netlify.app
+CORS_ORIGINS=https://shepherddns.netlify.app
+DNS_BASE_DOMAIN=dns.yourdomain.com
+PRIMARY_DNS=<public AdGuard IP or hostname>
+SECONDARY_DNS=<second public DNS address, or same as primary>
 AI_AUTO_BLOCK_HIGH_RISK=true
 DEFAULT_DNS_LOG_RETENTION_DAYS=7
 ```
+
+`DNS_BASE_DOMAIN`, `PRIMARY_DNS` and `SECONDARY_DNS` are shown in the app's Router Setup page. Set them to your real public DNS addresses before you give the app to your family.
 
 4. Railway will auto-deploy on every push to main.
 
@@ -98,10 +96,7 @@ DEFAULT_DNS_LOG_RETENTION_DAYS=7
 
 1. Go to https://netlify.com → Add new site → Import from Git → select your repo.
 
-2. Set build settings:
-   - Base directory: `frontend`
-   - Build command: `npm run build`
-   - Publish directory: `frontend/dist`
+2. Netlify reads `netlify.toml` from the repo root. It sets base directory `frontend`, build command `npm run build` and publish directory `dist`. Leave the base directory blank in the site settings.
 
 3. Add environment variables:
 ```
@@ -124,7 +119,7 @@ Once everything is deployed, go to your ShepherdDNS dashboard → Settings → D
 
 1. Log in to your router admin panel.
 2. Find DNS settings (usually under WAN or Advanced → DNS).
-3. Set Primary DNS to your AdGuard Home IP/domain.
+3. Set Primary DNS to the public IP or domain shown in Settings → DNS Setup. If you have one DNS server, use the same address for Secondary DNS.
 4. Save and restart.
 
 All devices on your home network will now use ShepherdDNS.
@@ -156,8 +151,8 @@ cd infra && docker-compose up -d && cd ..
 # 3. Set up backend
 cd backend
 cp .env.example .env
-# Fill in .env with your Supabase and OpenAI keys
-# Set ADGUARD_URL=http://localhost:3001
+# Fill in .env with your Supabase and Groq keys
+# Set ADGUARD_URL=http://localhost:3000
 npm install
 npm run dev   # starts on :4000
 
@@ -180,7 +175,7 @@ npm run dev   # starts on :5173
 | Railway free tier | 500 hours/month free (enough for 1 service 24/7) |
 | Netlify free tier | 100GB bandwidth, 300 build minutes/month |
 | Supabase free tier | 500MB DB, 2GB bandwidth, 50k auth users |
-| OpenAI | Only called for unknown domains. With gpt-4o-mini, 1000 classifications ≈ $0.10 |
+| Groq | Free plan (no card). Only called for unknown domains. Default model `openai/gpt-oss-120b`: 30 requests/min, 1,000 requests/day, 200,000 tokens/day |
 
 When you get your first paying family, upgrade Railway to a paid plan ($5/mo) for always-on deployment.
 

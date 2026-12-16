@@ -82,7 +82,7 @@ export interface Device {
   person_id: string | null;
   room_id: string | null;
   profile_id: string | null;
-  dns_identity: string; // e.g. "device_a92lm" — random, secure
+  dns_identity: string; // e.g. "device-a92lm1" — random, secure
   client_id: string | null; // AdGuard client identifier
   status: DeviceStatus;
   last_seen_at: string | null;
