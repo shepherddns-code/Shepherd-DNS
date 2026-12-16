@@ -7,3 +7,6 @@ dist/
 infra/adguard/work/
 infra/adguard/conf/
 .railway/
+
+# Netlify local state
+.netlify/
