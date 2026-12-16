@@ -1,0 +1,59 @@
+# ══════════════════════════════════════════════════════════════
+# ShepherdDNS — Caddy Production Config
+#
+# Replace shepherddns.example.com with your actual domain.
+# Caddy handles HTTPS automatically via Let's Encrypt.
+#
+# Place this on your VPS at /etc/caddy/Caddyfile
+# Then: systemctl reload caddy
+# ══════════════════════════════════════════════════════════════
+
+# Frontend (React dashboard)
+app.shepherddns.example.com {
+    reverse_proxy localhost:5173
+    encode gzip
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy strict-origin-when-cross-origin
+    }
+}
+
+# Backend API
+api.shepherddns.example.com {
+    reverse_proxy localhost:4000
+    encode gzip
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options nosniff
+    }
+    # Rate limit at Caddy level too
+    rate_limit {
+        zone api {
+            key {remote_host}
+            events 200
+            window 1m
+        }
+    }
+}
+
+# AdGuard Home admin — PROTECT THIS with basic auth or IP restriction
+# Do NOT expose AdGuard admin publicly
+adguard.shepherddns.example.com {
+    # Restrict to your home IP
+    # @blocked not remote_ip YOUR.HOME.IP.ADDRESS
+    # respond @blocked "Forbidden" 403
+
+    basic_auth {
+        # Generate with: caddy hash-password
+        admin $2a$14$YOUR_HASHED_PASSWORD_HERE
+    }
+    reverse_proxy localhost:3001
+}
+
+# DNS-over-HTTPS endpoint (routes to AdGuard)
+dns.shepherddns.example.com {
+    reverse_proxy localhost:3002
+    encode gzip
+}

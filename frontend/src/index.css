@@ -1,0 +1,50 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply font-sans bg-surface-bg text-content-primary;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  * { box-sizing: border-box; }
+}
+
+@layer components {
+  .card {
+    @apply bg-white border border-surface-border rounded-card p-5;
+  }
+  .card-sm {
+    @apply bg-white border border-surface-border rounded-card p-3.5;
+  }
+  .btn-primary {
+    @apply bg-brand-blue text-white border border-brand-blue rounded-btn px-3.5 py-1.5 text-sm font-semibold hover:bg-brand-blue-light transition-colors cursor-pointer;
+  }
+  .btn-secondary {
+    @apply bg-white text-content-primary border border-surface-border rounded-btn px-3.5 py-1.5 text-sm font-semibold hover:border-brand-blue hover:text-brand-blue transition-colors cursor-pointer;
+  }
+  .btn-danger {
+    @apply bg-white text-status-blocked border border-status-blocked rounded-btn px-3.5 py-1.5 text-sm font-semibold hover:bg-red-50 transition-colors cursor-pointer;
+  }
+  .pill-allowed   { @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-pill text-xs font-bold bg-green-50 text-status-allowed; }
+  .pill-blocked   { @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-pill text-xs font-bold bg-red-50 text-status-blocked; }
+  .pill-scheduled { @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-pill text-xs font-bold bg-amber-50 text-amber-700; }
+  .pill-review    { @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-pill text-xs font-bold bg-purple-50 text-status-review; }
+  .pill-unknown   { @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-pill text-xs font-bold bg-gray-100 text-status-unknown; }
+  .input {
+    @apply w-full border border-surface-border rounded-btn px-3 py-2 text-sm text-content-primary bg-white focus:outline-none focus:border-brand-blue transition-colors placeholder:text-content-muted;
+  }
+  .label { @apply block text-xs font-bold text-content-muted uppercase tracking-wide mb-1.5; }
+  .section-title { @apply text-base font-bold text-content-primary; }
+  .page-header {
+    @apply flex items-center justify-between mb-6;
+  }
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #D9E2EC; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #B0BEC5; }

@@ -1,0 +1,88 @@
+version: '3.8'
+
+# ══════════════════════════════════════════════════════════════
+# ShepherdDNS — Production VPS Docker Compose
+#
+# Usage:
+#   1. Copy this file to your VPS: /opt/shepherddns/docker-compose.prod.yml
+#   2. Copy backend/.env to /opt/shepherddns/.env
+#   3. Copy infra/caddy/Caddyfile to /opt/shepherddns/Caddyfile
+#      and update the domain names
+#   4. Run: docker-compose -f docker-compose.prod.yml up -d
+#
+# Assumes:
+#   - Domain: shepherddns.yourdomain.com (update Caddyfile)
+#   - Supabase handles the database (not in this compose)
+#   - Frontend deployed to Netlify separately
+# ══════════════════════════════════════════════════════════════
+
+services:
+
+  # ── ShepherdDNS Backend API ───────────────────────────────────
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: shepherd-api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      HOST: 0.0.0.0
+      ADGUARD_URL: http://adguard:3000
+    depends_on:
+      - adguard
+    networks:
+      - shepherd
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # ── AdGuard Home DNS Engine ───────────────────────────────────
+  adguard:
+    image: adguard/adguardhome:latest
+    container_name: shepherd-adguard
+    restart: unless-stopped
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+      # 3000 (web UI) and 3001 (DoH/DoT) are NOT exposed publicly
+      # They go through Caddy with auth
+    volumes:
+      - adguard_work:/opt/adguardhome/work
+      - adguard_conf:/opt/adguardhome/conf
+    networks:
+      - shepherd
+
+  # ── Caddy Reverse Proxy (HTTPS, auto-cert) ────────────────────
+  caddy:
+    image: caddy:2-alpine
+    container_name: shepherd-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "853:853"   # DNS-over-TLS
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - adguard
+    networks:
+      - shepherd
+
+networks:
+  shepherd:
+    driver: bridge
+
+volumes:
+  adguard_work:
+  adguard_conf:
+  caddy_data:
+  caddy_config:

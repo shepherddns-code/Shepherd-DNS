@@ -1,0 +1,55 @@
+version: '3.8'
+
+# ══════════════════════════════════════════════════════════════
+# ShepherdDNS — Local Development Docker Compose
+#
+# Usage:
+#   cd infra
+#   docker-compose up -d
+#   Then visit http://localhost:3001 to complete AdGuard setup
+#
+# First run: AdGuard Home needs a one-time setup wizard at :3001
+# After setup, add credentials to backend/.env
+# ══════════════════════════════════════════════════════════════
+
+services:
+  adguard:
+    image: adguard/adguardhome:latest
+    container_name: shepherddns-adguard
+    restart: unless-stopped
+    ports:
+      - "53:53/tcp"      # DNS (TCP)
+      - "53:53/udp"      # DNS (UDP)
+      - "3001:3000/tcp"  # AdGuard web UI (mapped to 3001 so it doesn't clash with common dev ports)
+      - "3002:3001/tcp"  # AdGuard DNS-over-HTTPS / DNS-over-TLS
+    volumes:
+      - ./adguard/work:/opt/adguardhome/work
+      - ./adguard/conf:/opt/adguardhome/conf
+    networks:
+      - shepherd
+
+  # Optional: Caddy reverse proxy for production-like HTTPS locally
+  # Uncomment if you want HTTPS locally
+  # caddy:
+  #   image: caddy:2-alpine
+  #   container_name: shepherddns-caddy
+  #   restart: unless-stopped
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #   volumes:
+  #     - ./caddy/Caddyfile:/etc/caddy/Caddyfile
+  #     - caddy_data:/data
+  #     - caddy_config:/config
+  #   networks:
+  #     - shepherd
+
+networks:
+  shepherd:
+    driver: bridge
+
+volumes:
+  adguard_work:
+  adguard_conf:
+  # caddy_data:
+  # caddy_config:
