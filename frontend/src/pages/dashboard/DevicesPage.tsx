@@ -242,7 +242,7 @@ export function DevicesPage() {
             <p className="text-sm text-content-secondary">{dnsSetup.instructions}</p>
             {[
               { label: 'DNS-over-HTTPS URL', value: dnsSetup.doh_url, key: 'doh' },
-              { label: 'DNS-over-TLS Hostname', value: dnsSetup.dot_hostname, key: 'dot' },
+              ...(dnsSetup.dot_hostname ? [{ label: 'DNS-over-TLS Hostname', value: dnsSetup.dot_hostname, key: 'dot' }] : []),
               { label: 'Primary DNS', value: dnsSetup.primary_dns, key: 'primary' },
               { label: 'Secondary DNS', value: dnsSetup.secondary_dns, key: 'secondary' },
             ].map(({ label, value, key }) => (

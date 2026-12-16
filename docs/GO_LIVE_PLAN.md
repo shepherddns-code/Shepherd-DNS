@@ -1,77 +1,29 @@
 # ShepherdDNS — Go-Live Plan
 
-Status on Dec 16, 2026: the app works on the local PC. The items below move it to a public site for real devices.
+Status on Dec 16, 2026: **live on the free PC setup.** The app is on Netlify, and the PC serves the API and DNS-over-HTTPS through a free Tailscale Funnel. Plain DNS works on the home network. No monthly cost.
 
-## Done already
+## Live now
 
-- Supabase schema, RLS, seed data, migrations 001–012 and grants.
-- Local backend, frontend, AdGuard Home, pause/resume, expiry and device cleanup tests.
-- AI classification works with the Groq key and model `openai/gpt-oss-120b`.
-- Fixes committed and pushed to GitHub.
-- Deploy config fixed:
-  - `backend/railway.toml` installs dev dependencies, builds, then starts `node dist/index.js`.
-  - `netlify.toml` moved to the repo root with base `frontend`.
-- Netlify CLI is logged in on this PC as `michael@bufordlcm.com` (team `michael-im-es7g's team`). No ShepherdDNS site exists yet.
+| Part | Address / place |
+|---|---|
+| Frontend | https://shepherddns-612.netlify.app (Netlify site `shepherddns-612`, id `f816128c-c302-43dc-8e21-548a0541b8a6`) |
+| API | `https://michael.tailfc0cb4.ts.net:10000/api` → `http://127.0.0.1:4000/api` |
+| DoH | `https://michael.tailfc0cb4.ts.net:10000/dns-query` (device URL adds `/<client_id>`) |
+| Home LAN DNS | `192.168.86.44` (PC Ethernet IP; AdGuard Home port 53) |
+| AdGuard HTTPS | `https://127.0.0.1:4443/dns-query`, self-signed cert in `C:/Users/micha/AdGuardHome/AdGuardHome/tls/` |
+| Database and auth | Supabase project `nrvxekduqvgnuogpbokj` |
+| AI | Groq `openai/gpt-oss-120b`, on |
+| Tunnel | Tailscale Funnel on port 10000 only (`/api`, `/dns-query`); existing Serve entries on ports 443 and 8443 were not changed |
+| Netlify site env | `VITE_API_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` set in the site |
 
-## What is still needed
+Checks made: public DoH answers DNS queries on both the family path and a device path; AdGuard query log shows `client_id` from the device DoH path; API `/api` returns Fastify responses; CORS allows the Netlify origin; `/` and `/login.html` on the tunnel return 404, so the AdGuard admin page is not public; `health` and SPA route on Netlify return 200; backend build plus 152 tests pass; frontend build passes.
 
-### 1. Pick a public DNS host and domain
+## Remaining steps
 
-AdGuard Home must accept DNS on port 53 (UDP and TCP) or serve DoH/DoT. Web hosts like Railway do not expose UDP 53. Use a small VPS with a public IPv4 address.
-
-Decisions needed:
-- VPS provider (for example DigitalOcean, Hetzner, or Oracle free tier).
-- Domain name (for example `shepherddns.net` or a name you own) and access to its DNS records.
-- DNS plan: `dns.<domain>` for AdGuard/DoH, `api.<domain>` for the backend, Netlify URL for the app.
-
-### 2. Put AdGuard Home on the VPS
-
-- Install Docker and run AdGuard Home (`infra/docker-compose.yml` or the installer).
-- Set a new strong admin password. Do not reuse the local test password (it was posted in chat).
-- Firewall: allow 53/udp, 53/tcp, 80/tcp, 443/tcp; allow 853/tcp only if DoT is needed. Keep admin port 3000 private.
-- Point `dns.<domain>` at the VPS. Set a TLS certificate so DoH works at `https://dns.<domain>/dns-query` (Caddy or a reverse proxy can do this).
-- Turn on the filters you want in AdGuard.
-
-### 3. Deploy the backend
-
-- Run `backend/Dockerfile` on the same VPS (or Railway if it can reach AdGuard over HTTPS).
-- Set production environment values:
-  - `NODE_ENV=production`, `PORT=4000`, `HOST=0.0.0.0`
-  - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
-  - `ADGUARD_URL=http://127.0.0.1:3000` (if on the same VPS), `ADGUARD_USERNAME`, `ADGUARD_PASSWORD`
-  - `GROQ_API_KEY`, `GROQ_BASE_URL=https://api.groq.com/openai/v1`, `GROQ_MODEL=openai/gpt-oss-120b`
-  - New `JWT_SECRET` (generate with `openssl rand -hex 32`; do not reuse the local value)
-  - `CORS_ORIGINS=https://<your-netlify-site>` only
-  - `DNS_BASE_DOMAIN`, `PRIMARY_DNS`, `SECONDARY_DNS` with real public values
-- Put the backend behind HTTPS at `api.<domain>`.
-- Check `GET https://api.<domain>/health`. Confirm the scheduler logs run (log ingestion, pause expiry, rule sync).
-- Make sure the service runs all the time and restarts on crash.
-
-### 4. Deploy the frontend on Netlify
-
-- Create a Netlify site from the GitHub repo, or use the logged-in Netlify CLI.
-- Set site environment values:
-  - `VITE_API_URL=https://api.<domain>`
-  - `VITE_SUPABASE_URL`
-  - `VITE_SUPABASE_ANON_KEY`
-- Deploy and open the site. Check that login and data loading work.
-- In Supabase → Authentication → URL Configuration, set Site URL to the Netlify URL and add the Netlify URL to Redirect URLs.
-
-### 5. Test with a real device
-
-- Log in on the live site as a parent.
-- Check the people, devices and DNS addresses in Router Setup.
-- On one phone, set DNS to the VPS IP or add the DoH URL from the app.
-- Run `nslookup` or open a site on that phone and check that queries appear in Activity.
-- Pause the phone's person, confirm a blocked site fails, then Resume and confirm it works again.
-- Check the audit log and the backend logs.
-- Test one time limit or schedule if you use them.
-
-### 6. Before sharing with anyone else
-
-- Change the local AdGuard password and rotate any key that was exposed in chat.
-- Keep `SUPABASE_SERVICE_ROLE_KEY` on the server only.
-- Limit access to AdGuard admin (firewall, or HTTPS plus strong password).
-- Check Supabase backups and log retention settings.
-- Watch Groq usage; the free plan has daily limits.
-- Watch hosting cost; use an always-on plan if the scheduler must run 24/7.
+1. **Supabase auth URLs (manual, in Supabase dashboard).** Authentication → URL Configuration: set Site URL to `https://shepherddns-612.netlify.app` and add `https://shepherddns-612.netlify.app/**` to Redirect URLs. Keep `http://localhost:5174/**` for local work.
+2. **Test the live site and one real device.** Open the Netlify URL, log in, and check People, Devices, and Settings → DNS Setup. On a phone or laptop, use a DoH client/profile with the family or device DoH URL. Android Private DNS (DoT) will not work because DoT is not exposed through the tunnel. On home Wi-Fi, set the router DNS to `192.168.86.44` (and reserve that IP for the PC on the router).
+3. **Auto-start after a PC reboot (not done yet).** Tailscale runs as an Automatic Windows service. AdGuard Home and the backend are running as normal processes now. After a reboot, start `AdGuardHome.exe` and the backend (`cd shepherddns/backend && npm start`). Add Task Scheduler entries or Windows services if you want them to start by themselves.
+4. **Change the local AdGuard password.** The old one was posted in chat. Use a new strong password in AdGuard Home, then update `ADGUARD_PASSWORD` in `shepherddns/backend/.env` and restart the backend.
+5. **Keep the backend running.** It is currently started from the Freebuff background process. For a permanent setup, run `npm start` from a non-Freebuff window or as a Windows service.
+6. **Redeploy the frontend after changes.** From `shepherddns/frontend`: `VITE_API_URL=https://michael.tailfc0cb4.ts.net:10000 npm run build`, then `netlify deploy --prod --dir=dist --site f816128c-c302-43dc-8e21-548a0541b8a6`. Or connect the GitHub repo in Netlify.
+7. **Optional later:** buy a domain (about $5–12/year) and use Cloudflare Tunnel or a VPS to drop the `:10000` port and DoT limits. Tailscale Funnel is beta and has non-configurable bandwidth limits.

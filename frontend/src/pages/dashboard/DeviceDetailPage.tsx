@@ -301,7 +301,7 @@ export function DeviceDetailPage() {
             <div className="space-y-3">
               {[
                 { label: 'DNS-over-HTTPS (recommended)', value: dnsSetup.doh_url, key: 'doh' },
-                { label: 'DNS-over-TLS hostname', value: dnsSetup.dot_hostname, key: 'dot' },
+                ...(dnsSetup.dot_hostname ? [{ label: 'DNS-over-TLS hostname', value: dnsSetup.dot_hostname, key: 'dot' }] : []),
                 { label: 'Primary DNS', value: dnsSetup.primary_dns, key: 'primary' },
                 { label: 'Secondary DNS', value: dnsSetup.secondary_dns, key: 'secondary' },
               ].map(({ label, value, key }) => (

@@ -202,6 +202,9 @@ export function RouterSetupPage() {
             </div>
           ))}
         </div>
+        <p className="text-xs text-content-muted mt-3">
+          The DNS-over-HTTPS URL works on phones and laptops from any network. Primary and Secondary DNS work only for devices on your home network.
+        </p>
       </Card>
 
       {/* Router selector */}

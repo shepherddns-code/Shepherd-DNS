@@ -11,14 +11,19 @@ export function dnsBaseDomain(): string {
   return process.env.DNS_BASE_DOMAIN ?? 'dns.shepherddns.com';
 }
 
+/** True when the base includes a port, such as a tunnel URL on :10000. */
+function hasPort(base: string): boolean {
+  return /:\d+$/.test(base);
+}
+
 /** Family-wide DoH URL: the plain AdGuard endpoint (clients matched by IP). */
 export function familyDohUrl(base: string = dnsBaseDomain()): string {
   return `https://${base}/dns-query`;
 }
 
-/** Family-wide DoT hostname. */
+/** Family-wide DoT hostname. Empty when only a port tunnel (DoH) is configured. */
 export function familyDotHostname(base: string = dnsBaseDomain()): string {
-  return base;
+  return hasPort(base) ? '' : base;
 }
 
 /** Device DoH URL with the device's AdGuard ClientID in the path. */
@@ -28,5 +33,6 @@ export function deviceDohUrl(clientId: string, base: string = dnsBaseDomain()): 
 
 /** Device DoT hostname with the device's AdGuard ClientID as server name. */
 export function deviceDotHostname(clientId: string, base: string = dnsBaseDomain()): string {
+  if (hasPort(base)) return '';
   return `${clientId}.${base}`;
 }

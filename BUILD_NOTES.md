@@ -112,6 +112,16 @@ One-file Supabase setup (Dec 16):
 - `INSTALL.md` and `docs/migrations/README.md` now name this file as the fast path; the per-file steps stay as an alternative.
 - Not run on a live Supabase project. The file is a plain join of the existing SQL files (no psql commands inside).
 
+Free PC live setup (Dec 16):
+
+- Frontend deployed to Netlify site `shepherddns-612` (https://shepherddns-612.netlify.app) with `VITE_API_URL=https://michael.tailfc0cb4.ts.net:10000`; Netlify env vars set; `frontend/public/_redirects` added for SPA routes.
+- Backend and DoH are public through Tailscale Funnel port 10000: `/api` -> `http://127.0.0.1:4000/api`, `/dns-query` -> `https+insecure://127.0.0.1:4443/dns-query`. The AdGuard admin page is not exposed (`/` and `/login.html` return 404). Existing Serve entries on 443/8443 were not changed.
+- AdGuard Home HTTPS enabled on port 4443 with a self-signed cert in `C:/Users/micha/AdGuardHome/AdGuardHome/tls/` via `/control/tls/configure`; admin HTTP on 3000 still works.
+- `backend/.env`: `DNS_BASE_DOMAIN=michael.tailfc0cb4.ts.net:10000`, `PRIMARY_DNS=192.168.86.44`, `SECONDARY_DNS=192.168.86.44`, `CORS_ORIGINS` includes the Netlify URL.
+- `dns-urls.ts`: DoH URL keeps a port in `DNS_BASE_DOMAIN`; DoT hostnames are empty when a port is set (DoT is not exposed through the tunnel). Devices/Device Detail hide an empty DoT row; Router Setup notes DoH works anywhere while plain DNS is home only. Backend 152 tests pass; frontend build passes.
+- Verified live: public DoH returns DNS answers for `/dns-query` and `/dns-query/device-5835644adc`, AdGuard query log records `client_id=device-5835644adc`; API returns Fastify responses; CORS allows the Netlify origin; Netlify `/` and `/login` return 200.
+- Not done: Supabase Auth Site/Redirect URLs; PC reboot auto-start for AdGuard Home and backend (Tailscale is an Automatic service; AdGuard Home and backend are normal processes); AdGuard admin password change.
+
 Deployment prep (Dec 16):
 
 - `backend/railway.toml`: build command is now `npm ci --include=dev && npm run build`, start command is `npm start`. The old start command ran the build on every boot and could fail when `NODE_ENV=production` skips dev dependencies.

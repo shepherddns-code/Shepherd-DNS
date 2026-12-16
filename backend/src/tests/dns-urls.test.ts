@@ -39,4 +39,12 @@ describe('DNS URL helpers — AdGuard Home format', () => {
     process.env.DNS_BASE_DOMAIN = 'dns.example.test';
     expect(deviceDotHostname('device_abc123')).toBe('device_abc123.dns.example.test');
   });
+
+  it('keeps the DoH port and hides DoT when DNS_BASE_DOMAIN has a port', () => {
+    process.env.DNS_BASE_DOMAIN = 'tunnel.example.test:10000';
+    expect(familyDohUrl()).toBe('https://tunnel.example.test:10000/dns-query');
+    expect(deviceDohUrl('device_abc123')).toBe('https://tunnel.example.test:10000/dns-query/device_abc123');
+    expect(familyDotHostname()).toBe('');
+    expect(deviceDotHostname('device_abc123')).toBe('');
+  });
 });
